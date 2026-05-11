@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>drq — Technical Deep Dive &amp; Interviews</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --orange: #d29922;
+      --red: #f85149;
+      --purple: #a371f7;
+      --sidebar-w: 17.5rem;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* ——— Top bar ——— */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: linear-gradient(180deg, #161b22 0%, #0d1117 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #f0f6fc;
+    }
+    .topbar .sub { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+
+    /* ——— Layout: sidebar + main ——— */
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr;
+      max-width: 100%;
+      min-height: calc(100vh - 52px);
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 52px;
+      align-self: start;
+      max-height: calc(100vh - 52px);
+      overflow-y: auto;
+      padding: 1rem 0.75rem 2rem 1rem;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.82rem;
+    }
+    @media (max-width: 960px) {
+      .sidebar {
+        position: relative;
+        top: 0;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+    .sidebar .nav-title {
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin: 1rem 0 0.35rem 0.5rem;
+    }
+    .sidebar .nav-title:first-child { margin-top: 0; }
+    .sidebar a {
+      display: block;
+      padding: 0.35rem 0.5rem;
+      color: var(--text);
+      text-decoration: none;
+      border-radius: 6px;
+      border-left: 3px solid transparent;
+    }
+    .sidebar a:hover { background: var(--surface2); color: var(--accent); }
+    .sidebar a.sub { padding-left: 1rem; font-size: 0.78rem; color: var(--muted); }
+    .sidebar a.sub:hover { color: var(--accent); }
+
+    main {
+      padding: 1.5rem 1.5rem 4rem 1.75rem;
+      max-width: 56rem;
+    }
+
+    /* ——— Section cards ——— */
+    .doc-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem 1.75rem 1.75rem;
+      margin-bottom: 1.75rem;
+      scroll-margin-top: 64px;
+    }
+    .doc-section > .sec-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-num {
+      flex-shrink: 0;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #0d1117;
+      font-weight: 700;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 1.35rem;
+      color: #f0f6fc;
+      line-height: 1.25;
+    }
+    .sec-head .sec-lead {
+      margin: 0.35rem 0 0;
+      font-size: 0.95rem;
+      color: var(--muted);
+      max-width: 48rem;
+    }
+
+    h3 {
+      margin: 1.5rem 0 0.65rem;
+      font-size: 1.05rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    h4 {
+      margin: 1.1rem 0 0.5rem;
+      font-size: 0.95rem;
+      color: #f0f6fc;
+    }
+
+    p { margin: 0.65rem 0; max-width: 50rem; }
+    ul, ol { margin: 0.5rem 0 0.75rem; padding-left: 1.35rem; max-width: 50rem; }
+    li { margin: 0.35rem 0; }
+
+    .callout {
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      margin: 1rem 0;
+      max-width: 50rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(88, 166, 255, 0.08);
+    }
+    .callout strong { color: var(--accent); }
+    .callout.warn { border-left-color: var(--orange); background: rgba(210, 153, 34, 0.08); }
+    .callout.warn strong { color: var(--orange); }
+    .callout.ok { border-left-color: var(--green); background: rgba(63, 185, 80, 0.08); }
+    .callout.ok strong { color: var(--green); }
+
+    code {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--bg);
+      padding: 0.12em 0.38em;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* Code figure */
+    figure.code-fig {
+      margin: 1.1rem 0;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      max-width: 100%;
+    }
+    figure.code-fig figcaption {
+      background: var(--surface2);
+      padding: 0.5rem 0.85rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    figure.code-fig figcaption code { font-size: inherit; border: none; background: transparent; color: var(--purple); }
+    pre.code-src {
+      margin: 0;
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      background: #0d1117;
+      color: #e6edf3;
+    }
+    pre.code-src .ln { color: #6e7681; user-select: none; margin-right: 0.75rem; }
+    pre.code-src .k { color: #ff7b72; }
+    pre.code-src .t { color: #79c0ff; }
+    pre.code-src .s { color: #a5d6ff; }
+    pre.code-src .c { color: #8b949e; font-style: italic; }
+
+    .explain-grid {
+      display: grid;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      font-size: 0.9rem;
+    }
+    .explain-row {
+      display: grid;
+      grid-template-columns: 7rem 1fr;
+      gap: 0.75rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    @media (max-width: 600px) {
+      .explain-row { grid-template-columns: 1fr; }
+    }
+    .explain-row .tagline { color: var(--green); font-weight: 600; font-size: 0.82rem; }
+    .explain-row .detail { color: var(--muted); }
+
+    table.data {
+      width: 100%;
+      max-width: 50rem;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin: 0.75rem 0;
+    }
+    table.data th, table.data td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.data th { background: var(--surface2); color: var(--accent); }
+
+    .diagram-wrap {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+    }
+    .diagram-wrap .cap {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.85rem;
+    }
+
+    /* Interview: grouped */
+    details.int-group {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 0.65rem;
+    }
+    details.int-group > summary {
+      padding: 0.75rem 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      color: #f0f6fc;
+      list-style: none;
+    }
+    details.int-group > summary::-webkit-details-marker { display: none; }
+    details.int-group > summary::before {
+      content: "▸ ";
+      color: var(--accent);
+      display: inline-block;
+      width: 1em;
+    }
+    details.int-group[open] > summary::before { content: "▾ "; }
+    .int-group .inner { padding: 0 1rem 1rem; border-top: 1px solid var(--border); }
+    .qa-block {
+      margin: 1rem 0;
+      padding: 0.85rem 1rem;
+      background: var(--bg);
+      border-radius: 6px;
+      border-left: 3px solid var(--purple);
+    }
+    .qa-block .q { font-weight: 600; color: #f0f6fc; margin-bottom: 0.45rem; }
+    .qa-block .q::before { content: "Q. "; color: var(--accent); }
+    .qa-block .a { color: var(--muted); }
+    .qa-block .a::before { content: "A. "; color: var(--green); font-weight: 600; }
+
+    a { color: var(--accent); }
+
+    /* Glossary */
+    dl.glossary {
+      margin: 0.75rem 0 1.25rem;
+      max-width: 50rem;
+    }
+    dl.glossary dt {
+      margin-top: 1.1rem;
+      font-weight: 600;
+      color: #f0f6fc;
+      font-size: 0.98rem;
+    }
+    dl.glossary dt:first-child { margin-top: 0; }
+    dl.glossary dt code { color: var(--purple); }
+    dl.glossary dd {
+      margin: 0.4rem 0 0 0;
+      padding: 0.5rem 0 0.65rem 1rem;
+      border-left: 3px solid var(--border);
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .benefit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: 0.85rem;
+      margin: 1rem 0;
+      max-width: 50rem;
+    }
+    .benefit-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .benefit-card strong {
+      display: block;
+      color: var(--green);
+      font-size: 0.88rem;
+      margin-bottom: 0.35rem;
+    }
+    .benefit-card p { margin: 0; font-size: 0.9rem; color: var(--muted); max-width: none; }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <h1>drq <span class="sub">Crash-resilient queue — technical guide</span></h1>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" aria-label="Section navigation">
+    <div class="nav-title">Introduction</div>
+    <a href="#s0">What it is &amp; where it’s used</a>
+    <a href="#s-terms">Terminology (glossary)</a>
+    <div class="nav-title">Technical guide</div>
+    <a href="#s1">1 &nbsp;Problem &amp; guarantees</a>
+    <a href="#s2" class="sub">1.1 &nbsp;Concrete example</a>
+    <a href="#s3">2 &nbsp;Dependencies</a>
+    <a href="#s4">3 &nbsp;Architecture &amp; state</a>
+    <a href="#s5">4 &nbsp;WAL record (bytes + code)</a>
+    <a href="#s6">5 &nbsp;WalFile I/O layer</a>
+    <a href="#s7">6 &nbsp;Enqueue (annotated code)</a>
+    <a href="#s8">7 &nbsp;Dequeue &amp; ack</a>
+    <a href="#s9">8 &nbsp;Recovery (annotated code)</a>
+    <a href="#s10">9 &nbsp;Failure matrix</a>
+    <a href="#s11">10 &nbsp;Source file map</a>
+    <a href="#s12">11 &nbsp;Interview Q&amp;A</a>
+  </nav>
+
+  <main>
+
+    <!-- ========== INTRO: WHAT / WHY / WHERE ========== -->
+    <section class="doc-section" id="s0">
+      <div class="sec-head">
+        <span class="sec-num">0</span>
+        <div>
+          <h2>What is a crash-resilient job queue?</h2>
+          <p class="sec-lead">A <strong>job queue</strong> is a line of work items (jobs/messages/tasks) that producers add and consumers remove. A <strong>crash-resilient</strong> one keeps enough state on <strong>disk</strong> that after a process crash, power loss, or planned restart, <strong>work in progress is not silently discarded</strong> — the program can reopen storage and continue (or retry) safely.</p>
+        </div>
+      </div>
+
+      <h3>Plain-language definition</h3>
+      <p>Think of an in-memory <code>std::queue</code>: fast, but if the OS kills your process, every waiting job vanishes. A <strong>crash-resilient job queue</strong> adds a <strong>durable log file</strong>. Every accepted job is written to that log before you treat it as “safe.” When the program starts again, it <strong>reads the log from the beginning</strong>, reconstructs which jobs still need doing, and exposes the same enqueue/dequeue API. “Resilient” here means <strong>resilient to process death</strong>, not necessarily to disk theft, network partitions, or malicious edits — those need other mechanisms.</p>
+
+      <div class="callout">
+        <strong>How this project implements that idea.</strong> <code>drq</code> is an <strong>embedded library</strong> inside one application: producers call <code>enqueue</code>, consumers call <code>dequeue</code> and later <code>ack</code> when work is truly finished. Bytes are appended to a <strong>WAL</strong> (see glossary). Recovery on <code>open()</code> replays the file so RAM matches what disk says is still outstanding.
+      </div>
+
+      <h3>Benefits (why you’d want one)</h3>
+      <div class="benefit-grid">
+        <div class="benefit-card">
+          <strong>No lost tickets after restart</strong>
+          <p>If the service dies mid-day, jobs already accepted are still there when it comes back — operations teams aren’t forced to manually re-submit work.</p>
+        </div>
+        <div class="benefit-card">
+          <strong>Clear durability knob</strong>
+          <p>You can trade <strong>strict sync</strong> (safer, slower) vs <strong>batched flush</strong> (faster, smaller crash window) and document it for compliance or SLAs.</p>
+        </div>
+        <div class="benefit-card">
+          <strong>Simple mental model for workers</strong>
+          <p>Workers pull jobs, process them, then <strong>ack</strong>. Until ack is persisted, the system may redeliver — same pattern as many cloud queues, so onboarding is familiar.</p>
+        </div>
+        <div class="benefit-card">
+          <strong>Embedded / edge friendly</strong>
+          <p>No separate broker process required — useful on devices, single-node tools, or prototypes before you graduate to Kafka/RabbitMQ.</p>
+        </div>
+        <div class="benefit-card">
+          <strong>Audit trail</strong>
+          <p>An append-only log is a natural history of what was enqueued and (with ack records) what was committed complete — helpful for debugging and support.</p>
+        </div>
+        <div class="benefit-card">
+          <strong>Backpressure hook</strong>
+          <p>Bounded in-memory pending (optional) prevents RAM from growing without bound when producers outpace consumers.</p>
+        </div>
+      </div>
+
+      <h3>Where it is used in the real world</h3>
+      <p>Patterns match this project’s shape (local or broker-backed); <code>drq</code> specifically targets the <strong>single-process, local file</strong> case.</p>
+      <table class="data">
+        <thead><tr><th>Domain</th><th>Typical use</th><th>Relation to <code>drq</code></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Background workers</strong></td>
+            <td>Email sending, thumbnail generation, report building — jobs queued when user clicks; workers drain the queue.</td>
+            <td>Same workflow; <code>drq</code> persists the queue in a file next to the worker binary or data dir.</td>
+          </tr>
+          <tr>
+            <td><strong>Microservices / async APIs</strong></td>
+            <td>HTTP handler enqueues “process payment” and returns 202; another thread consumes.</td>
+            <td>Embeddable without Redis if traffic is single-node or prototype stage.</td>
+          </tr>
+          <tr>
+            <td><strong>Edge &amp; IoT gateways</strong></td>
+            <td>Buffer sensor events or commands when uplink is down; flush when connected.</td>
+            <td>File-backed queue survives gateway reboot; not a replacement for time-series DB.</td>
+          </tr>
+          <tr>
+            <td><strong>Desktop / CLI tools</strong></td>
+            <td>Batch convert files overnight; resume after laptop sleep or crash.</td>
+            <td>Natural fit: one WAL path per project.</td>
+          </tr>
+          <tr>
+            <td><strong>Databases &amp; storage engines</strong></td>
+            <td>WAL before applying changes to B-trees (SQLite, Postgres, etc.).</td>
+            <td><code>drq</code> uses the same <em>family</em> of ideas (append + replay) but for messages, not pages.</td>
+          </tr>
+          <tr>
+            <td><strong>Message brokers</strong> (Kafka, RabbitMQ, SQS)</td>
+            <td>Distributed queues with replication and networking.</td>
+            <td><code>drq</code> is <strong>not</strong> a broker — no cross-machine protocol. Good learning step before those systems.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn">
+        <strong>When not to use a file-backed embedded queue.</strong> You need multi-datacenter replication, millions of messages per second with strict ordering across partitions, or many processes on different machines writing the same queue — use a dedicated messaging or streaming platform instead.
+      </div>
+    </section>
+
+    <!-- ========== TERMINOLOGY ========== -->
+    <section class="doc-section" id="s-terms">
+      <div class="sec-head">
+        <span class="sec-num">G</span>
+        <div>
+          <h2>Terminology (glossary)</h2>
+          <p class="sec-lead">Terms used in this guide and in the codebase, in the order newcomers usually meet them.</p>
+        </div>
+      </div>
+
+      <dl class="glossary">
+        <dt>Job queue / message queue</dt>
+        <dd>A first-in-first-out (or policy-based) structure where <strong>producers</strong> submit units of work (<strong>jobs</strong> or <strong>messages</strong>) and <strong>consumers</strong> take them to execute. Here each message is an opaque blob of bytes plus a sequence number.</dd>
+
+        <dt>Crash-resilient</dt>
+        <dd>Behavior is defined even when the process stops abruptly: accepted work can be recovered from <strong>durable storage</strong> after restart. Does not imply “never fails” — it implies <strong>predictable</strong> failure modes (e.g. redelivery) rather than silent loss of acknowledged responsibilities.</dd>
+
+        <dt>Producer</dt>
+        <dd>Code that calls <code>enqueue</code>. It offers payload bytes; the library assigns a monotonic <code>seq</code> and persists a <strong>Data</strong> record.</dd>
+
+        <dt>Consumer / worker</dt>
+        <dd>Code that calls <code>try_dequeue</code> or <code>dequeue_wait</code>, processes the payload, then calls <code>ack</code> with an appropriate <strong>watermark</strong> when that work is durably complete from the business point of view.</dd>
+
+        <dt><code>enqueue</code></dt>
+        <dd>API operation: accept payload, append a <strong>Data</strong> record to the WAL (and sync if configured), push a copy into the in-memory <strong>pending</strong> deque. Failure rolls back the sequence number and may truncate a partial WAL write.</dd>
+
+        <dt><code>dequeue</code> (<code>try_dequeue</code> / <code>dequeue_wait</code>)</dt>
+        <dd>Remove the next message from <strong>pending</strong> and hand it to the caller. Does <strong>not</strong> remove the job from durability — the WAL still holds <strong>Data</strong> until <strong>ack</strong>. Hence crash after dequeue without ack ⇒ job reappears after recovery.</dd>
+
+        <dt><code>ack</code> (acknowledgement)</dt>
+        <dd>Signal that processing is finished up to a given sequence. This project uses a <strong>watermark</strong>: <code>ack(W)</code> means all messages with <code>seq ≤ W</code> are complete. The library appends an <strong>AckWatermark</strong> record and updates <code>acked_seq_</code>.</dd>
+
+        <dt>Watermark (ack watermark)</dt>
+        <dd>A single number <code>W</code> such that every message with sequence ≤ <code>W</code> is considered durably processed. Fewer WAL records than per-message acks; fits FIFO workers. Out-of-order completion would need a different ack design.</dd>
+
+        <dt>Sequence number (<code>seq</code>)</dt>
+        <dd>Unique increasing id per enqueued message in this queue file. Used for ordering, deduplication on the consumer side, and watermark acks.</dd>
+
+        <dt>WAL (write-ahead log)</dt>
+        <dd>An <strong>append-only</strong> disk file of records written <em>before</em> (or as part of) treating state as committed. On startup, the engine <strong>replays</strong> the WAL to rebuild memory. In <code>drq</code>, the WAL holds <strong>Data</strong> and <strong>AckWatermark</strong> records.</dd>
+
+        <dt>Append-only</dt>
+        <dd>New data is only added at the end of the file; existing bytes are not rewritten in place for normal operations. Simplifies crash recovery (no torn updates in the middle of history).</dd>
+
+        <dt>Recovery / replay</dt>
+        <dd>On <code>open()</code>, scan the WAL from offset 0, validate each record, apply it to rebuild <code>pending_</code>, <code>acked_seq_</code>, and <code>next_seq_</code>. Invalid or incomplete trailing bytes may be <strong>truncated</strong> (torn tail).</dd>
+
+        <dt>Durability</dt>
+        <dd>Once an operation is acknowledged to the caller, its effects survive a crash under stated assumptions. With <code>fsync_each_record == true</code>, <code>enqueue</code>/<code>ack</code> wait for OS flush to storage (best effort per OS/disk).</dd>
+
+        <dt><code>fsync</code> / <code>FlushFileBuffers</code></dt>
+        <dd>OS calls that push buffered file data toward non-volatile storage. Linux: <code>fsync</code>; Windows: <code>FlushFileBuffers</code>. Slower than buffered writes; defines the strict durability mode in this project.</dd>
+
+        <dt>At-least-once delivery</dt>
+        <dd>Each message may be delivered to application code one or more times until a durable ack proves completion. Consumers should be <strong>idempotent</strong> or dedupe by <code>seq</code>.</dd>
+
+        <dt>Exactly-once (end-to-end)</dt>
+        <dd>Stronger than this library provides: neither duplicate processing nor loss. Usually needs distributed transactions or careful idempotent design everywhere; not promised by <code>drq</code> alone.</dd>
+
+        <dt><code>pending_</code> (pending queue)</dt>
+        <dd>In-memory <code>std::deque</code> of messages ready to be dequeued. Destroyed on exit; rebuilt from the WAL on next <code>open()</code>. Not the same as “on disk.”</dd>
+
+        <dt>Torn tail / partial write</dt>
+        <dd>After a crash, the last bytes in the file might be an incomplete record. Recovery detects this (short read or CRC failure at EOF) and <strong>truncates</strong> to the last complete record boundary.</dd>
+
+        <dt>CRC32</dt>
+        <dd>Cyclic redundancy check — a fast checksum over bytes. Used to detect accidental corruption or truncated payloads. Not a cryptographic signature.</dd>
+
+        <dt>Data record</dt>
+        <dd>WAL record type carrying a payload and a <code>seq</code> — one enqueued message.</dd>
+
+        <dt>AckWatermark record</dt>
+        <dd>WAL record type whose <code>seq</code> field stores the watermark <code>W</code>; payload is empty. Means “all messages ≤ W are complete.”</dd>
+
+        <dt>Backpressure</dt>
+        <dd>When producers are faster than consumers, something must slow producers down. Optional <code>max_pending_messages</code> makes <code>enqueue</code> block until pending shrinks.</dd>
+
+        <dt>Source of truth</dt>
+        <dd>The WAL file is authoritative for “what was durably accepted and what was durably acked.” RAM is a performance cache / materialized view.</dd>
+
+        <dt>Materialized view</dt>
+        <dd><code>pending_</code> is derived state: it can always be recomputed by replaying the WAL (plus rules for Data vs Ack).</dd>
+
+        <dt>RAII</dt>
+        <dd>“Resource Acquisition Is Initialization” — C++ pattern where destructors release resources (e.g. <code>WalFile</code> closes OS handles when destroyed).</dd>
+
+        <dt>Pimpl (pointer to implementation)</dt>
+        <dd><code>WalFile</code> hides platform details (<code>HANDLE</code> vs file descriptor) behind <code>std::unique_ptr&lt;Impl&gt;</code> so headers stay portable.</dd>
+      </dl>
+    </section>
+
+    <!-- ========== SECTION 1 ========== -->
+    <section class="doc-section" id="s1">
+      <div class="sec-head">
+        <span class="sec-num">1</span>
+        <div>
+          <h2>What problem does this solve?</h2>
+          <p class="sec-lead">A single OS process holds a queue of jobs in memory. If the process exits (crash, kill, reboot), plain <code>std::deque</code> is gone. This library keeps a <strong>copy of every not-yet-acked message on disk</strong> and rebuilds RAM after restart.</p>
+        </div>
+      </div>
+
+      <h3>Two separate stores (this is the core mental model)</h3>
+      <table class="data">
+        <thead><tr><th>Store</th><th>Role</th><th>Survives crash?</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>WAL file</strong> on disk</td>
+            <td>Append-only log of <code>Data</code> and <code>AckWatermark</code> records. <strong>Source of truth</strong> for durability.</td>
+            <td>Yes (once write+sync policy is met)</td>
+          </tr>
+          <tr>
+            <td><code>pending_</code> deque in RAM</td>
+            <td>Fast path for consumers: “next messages to deliver.” Rebuilt by <strong>replaying</strong> the WAL on <code>open()</code>.</td>
+            <td>No — recomputed from WAL</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout ok">
+        <strong>Guarantee in plain English.</strong> If <code>enqueue</code> returns <code>true</code> with <code>fsync_each_record == true</code>, then after a normal process crash, reopening the same path will still see that message in the queue <em>unless</em> a later durable <code>ack</code> said it was finished. If the consumer took the message off <code>pending_</code> but never called <code>ack</code>, the <code>Data</code> record is still in the WAL → on restart the message is back in <code>pending_</code> → <strong>at-least-once delivery</strong>.
+      </div>
+
+      <div class="callout warn">
+        <strong>Not guaranteed.</strong> Exactly-once end-to-end processing, multi-process writers on one file, protection against malicious disk tampering (CRC catches accidents, not crypto), bounded recovery time (scan is O(file size)).
+      </div>
+
+      <h3 id="s2">1.1 &nbsp;Walk-through with sequence numbers</h3>
+      <ol>
+        <li><code>enqueue("jobA")</code> → assigns <code>seq=1</code>, appends <strong>Data(1)</strong> to WAL, pushes copy into <code>pending_</code>.</li>
+        <li><code>try_dequeue</code> → returns jobA, removes it from <code>pending_</code>. WAL still contains Data(1).</li>
+        <li>Process dies before <code>ack</code>.</li>
+        <li>Restart → <code>open()</code> replays: sees Data(1), no Ack yet → jobA back in <code>pending_</code>.</li>
+        <li><code>ack(1)</code> → appends <strong>AckWatermark(1)</strong>, sets <code>acked_seq_=1</code>. Replay will skip message 1 as “done” next time.</li>
+      </ol>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,sans-serif" font-size="12">
+          <text x="360" y="22" text-anchor="middle" fill="#58a6ff" font-weight="700" font-size="14">Same logical message: where it lives over time</text>
+          <rect x="20" y="45" width="200" height="130" rx="8" fill="#21262d" stroke="#3fb950"/>
+          <text x="120" y="72" text-anchor="middle" fill="#f0f6fc" font-weight="600">WAL on disk</text>
+          <text x="120" y="98" text-anchor="middle" fill="#8b949e" font-size="11">Always has Data(1)</text>
+          <text x="120" y="118" text-anchor="middle" fill="#8b949e" font-size="11">until compacted;</text>
+          <text x="120" y="138" text-anchor="middle" fill="#8b949e" font-size="11">+ AckWatermark(1) after ack</text>
+          <rect x="260" y="45" width="200" height="130" rx="8" fill="#21262d" stroke="#d29922"/>
+          <text x="360" y="72" text-anchor="middle" fill="#f0f6fc" font-weight="600">pending_ in RAM</text>
+          <text x="360" y="98" text-anchor="middle" fill="#8b949e" font-size="11">Contains job after enqueue</text>
+          <text x="360" y="118" text-anchor="middle" fill="#8b949e" font-size="11">Empty at front after dequeue</text>
+          <text x="360" y="148" text-anchor="middle" fill="#f85149" font-size="11">Crash here → replay refills from WAL</text>
+          <rect x="500" y="45" width="200" height="130" rx="8" fill="#21262d" stroke="#a371f7"/>
+          <text x="600" y="72" text-anchor="middle" fill="#f0f6fc" font-weight="600">Consumer hand</text>
+          <text x="600" y="100" text-anchor="middle" fill="#8b949e" font-size="11">Bytes returned from</text>
+          <text x="600" y="118" text-anchor="middle" fill="#8b949e" font-size="11">try_dequeue — not</text>
+          <text x="600" y="136" text-anchor="middle" fill="#8b949e" font-size="11">tracked by library</text>
+        </svg>
+        <p class="cap">Figure 1 — Disk keeps the contract; RAM is a cache of “not yet acked in FIFO order.”</p>
+      </div>
+    </section>
+
+    <!-- ========== SECTION 2 ========== -->
+    <section class="doc-section" id="s3">
+      <div class="sec-head">
+        <span class="sec-num">2</span>
+        <div>
+          <h2>Libraries &amp; dependencies</h2>
+          <p class="sec-lead">The <code>drq</code> static library has <strong>zero third-party packages</strong>. Only the C++ standard library and the operating system.</p>
+        </div>
+      </div>
+
+      <h3>What CMake pulls in</h3>
+      <table class="data">
+        <tr><th>Piece</th><th>Why</th></tr>
+        <tr><td>C++20</td><td><code>std::span</code>, <code>std::byte</code>, standard threading</td></tr>
+        <tr><td><code>find_package(Threads)</code></td><td>Test binary <code>drq_tests</code> uses <code>std::thread</code>; on Linux links <code>pthread</code></td></tr>
+        <tr><td><code>drq</code> library target</td><td>No Threads link required for library alone (mutex is in libstdc++/libc++ with compiler runtime)</td></tr>
+      </table>
+
+      <h3>Standard headers used in the library (by concern)</h3>
+      <table class="data">
+        <tr><th>Header</th><th>Used for</th></tr>
+        <tr><td><code>&lt;filesystem&gt;</code></td><td><code>std::filesystem::path</code> for WAL path</td></tr>
+        <tr><td><code>&lt;mutex&gt;</code>, <code>&lt;condition_variable&gt;</code></td><td>One mutex protecting queue + WAL; CV for <code>dequeue_wait</code> and backpressure</td></tr>
+        <tr><td><code>&lt;deque&gt;</code>, <code>&lt;vector&gt;</code>, <code>&lt;span&gt;</code></td><td><code>pending_</code>, byte buffers, API views into caller memory</td></tr>
+        <tr><td><code>&lt;memory&gt;</code></td><td><code>std::unique_ptr</code> for WAL pimpl</td></tr>
+        <tr><td><code>&lt;optional&gt;</code>, <code>&lt;string&gt;</code></td><td><code>open()</code> error string; <code>enqueue</code>/<code>ack</code> errors</td></tr>
+        <tr><td><code>&lt;chrono&gt;</code></td><td><code>dequeue_wait</code> timeout</td></tr>
+      </table>
+
+      <h3>OS APIs (inside <code>wal_file.cpp</code>)</h3>
+      <p><strong>Windows:</strong> <code>CreateFileW</code>, <code>WriteFile</code> (after seek-to-end), <code>ReadFile</code>, <code>FlushFileBuffers</code>, <code>SetEndOfFile</code> for truncate, <code>GetFileSizeEx</code>.</p>
+      <p><strong>POSIX:</strong> <code>open(..., O_APPEND)</code>, <code>write</code>, <code>pread</code> (reads at explicit offset while append mode is set), <code>fsync</code>, <code>ftruncate</code>, <code>fstat</code>, <code>close</code>.</p>
+    </section>
+
+    <!-- ========== SECTION 3 ========== -->
+    <section class="doc-section" id="s4">
+      <div class="sec-head">
+        <span class="sec-num">3</span>
+        <div>
+          <h2>Architecture &amp; in-memory state</h2>
+          <p class="sec-lead">All public operations take the <strong>same mutex</strong>. That serializes “assign seq → append bytes → update deque → notify,” so there is no gap where another thread sees inconsistent state.</p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,sans-serif" font-size="11">
+          <defs>
+            <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8b949e"/></marker>
+          </defs>
+          <rect x="10" y="10" width="740" height="300" rx="12" fill="#161b22" stroke="#30363d"/>
+          <text x="380" y="36" text-anchor="middle" fill="#f0f6fc" font-weight="700" font-size="13">class DurableQueue — everything below is guarded by mtx_</text>
+
+          <rect x="30" y="55" width="200" height="100" rx="8" fill="#21262d" stroke="#58a6ff"/>
+          <text x="130" y="82" text-anchor="middle" fill="#58a6ff" font-weight="600">std::mutex mtx_</text>
+          <text x="130" y="102" text-anchor="middle" fill="#8b949e" font-size="10">std::condition_variable</text>
+          <text x="130" y="118" text-anchor="middle" fill="#8b949e" font-size="10">cv_work_, cv_space_</text>
+          <text x="130" y="138" text-anchor="middle" fill="#e6edf3" font-size="10">Lock held for entire critical section</text>
+
+          <rect x="250" y="55" width="240" height="100" rx="8" fill="#21262d" stroke="#3fb950"/>
+          <text x="370" y="78" text-anchor="middle" fill="#3fb950" font-weight="600">Sequence &amp; ack watermarks</text>
+          <text x="260" y="98" fill="#e6edf3" font-size="10">next_seq_ — next Data seq to assign (starts 1)</text>
+          <text x="260" y="115" fill="#e6edf3" font-size="10">acked_seq_ — all seq ≤ this are durably complete</text>
+          <text x="260" y="135" fill="#8b949e" font-size="10">Updated only under mtx_</text>
+
+          <rect x="510" y="55" width="220" height="100" rx="8" fill="#21262d" stroke="#d29922"/>
+          <text x="620" y="78" text-anchor="middle" fill="#d29922" font-weight="600">pending_</text>
+          <text x="620" y="98" text-anchor="middle" fill="#8b949e" font-size="10">std::deque&lt;QueueMessage&gt;</text>
+          <text x="520" y="118" fill="#e6edf3" font-size="10">FIFO: front = next to deliver</text>
+          <text x="520" y="135" fill="#e6edf3" font-size="10">Each entry: seq + vector&lt;byte&gt; payload copy</text>
+
+          <rect x="30" y="175" width="330" height="115" rx="8" fill="#21262d" stroke="#a371f7"/>
+          <text x="195" y="200" text-anchor="middle" fill="#a371f7" font-weight="600">std::unique_ptr&lt;WalFile&gt; wal_</text>
+          <text x="40" y="222" fill="#e6edf3" font-size="10">append(bytes), sync(), file_size(), truncate(pos), read_at(offset, buf)</text>
+          <text x="40" y="242" fill="#8b949e" font-size="10">Windows: HANDLE + APIs · POSIX: fd + pread/write/fsync</text>
+          <text x="40" y="262" fill="#8b949e" font-size="10">Impl hidden in wal_file.cpp (pimpl)</text>
+
+          <rect x="380" y="175" width="350" height="115" rx="8" fill="#21262d" stroke="#8b949e"/>
+          <text x="555" y="200" text-anchor="middle" fill="#f0f6fc" font-weight="600">DurableQueueStats stats_</text>
+          <text x="395" y="222" fill="#e6edf3" font-size="10">enqueue_ok, dequeue_ok, ack_ok, ack_noop, wal_bytes_appended,</text>
+          <text x="395" y="238" fill="#e6edf3" font-size="10">wal_sync_count, last_recovery_bytes_scanned</text>
+          <text x="395" y="258" fill="#8b949e" font-size="10">Snapshot copies the struct under the same mutex</text>
+
+          <line x1="130" y1="155" x2="130" y2="175" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line x1="370" y1="155" x2="370" y2="175" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line x1="620" y1="155" x2="620" y2="175" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="4 3"/>
+        </svg>
+        <p class="cap">Figure 2 — One lock: simpler than fine-grained locking; disk sync usually dominates latency.</p>
+      </div>
+    </section>
+
+    <!-- ========== SECTION 4 ========== -->
+    <section class="doc-section" id="s5">
+      <div class="sec-head">
+        <span class="sec-num">4</span>
+        <div>
+          <h2>WAL record: exact byte layout &amp; code</h2>
+          <p class="sec-lead">Records are <strong>never</strong> read by casting a struct from disk — that would be endian/layout undefined behavior. The code writes each field with explicit little-endian helpers.</p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 800 168" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,monospace" font-size="10">
+          <text x="400" y="18" text-anchor="middle" fill="#58a6ff" font-weight="700" font-family="Segoe UI,sans-serif" font-size="13">32-byte header (little-endian) + variable payload</text>
+          <!-- row of byte boxes -->
+          <rect x="20" y="35" width="760" height="44" fill="#21262d" stroke="#30363d"/>
+          <line x1="115" y1="35" x2="115" y2="79" stroke="#58a6ff"/>
+          <line x1="155" y1="35" x2="155" y2="79" stroke="#58a6ff"/>
+          <line x1="195" y1="35" x2="195" y2="79" stroke="#58a6ff"/>
+          <line x1="355" y1="35" x2="355" y2="79" stroke="#58a6ff"/>
+          <line x1="515" y1="35" x2="515" y2="79" stroke="#58a6ff"/>
+          <line x1="635" y1="35" x2="635" y2="79" stroke="#58a6ff"/>
+          <text x="67" y="58" text-anchor="middle" fill="#3fb950">magic</text>
+          <text x="67" y="72" text-anchor="middle" fill="#8b949e" font-size="9">u32 @0</text>
+          <text x="135" y="58" text-anchor="middle" fill="#3fb950">ver</text>
+          <text x="135" y="72" text-anchor="middle" fill="#8b949e" font-size="9">u16 @4</text>
+          <text x="175" y="58" text-anchor="middle" fill="#3fb950">type</text>
+          <text x="175" y="72" text-anchor="middle" fill="#8b949e" font-size="9">u16 @6</text>
+          <text x="275" y="58" text-anchor="middle" fill="#d29922">seq u64 @8</text>
+          <text x="435" y="58" text-anchor="middle" fill="#a371f7">pay_len u32 @16</text>
+          <text x="575" y="58" text-anchor="middle" fill="#a371f7">pay_crc @20</text>
+          <text x="697" y="58" text-anchor="middle" fill="#f85149">hdr_crc @24</text>
+          <text x="755" y="58" text-anchor="middle" fill="#8b949e">0 @28</text>
+          <rect x="20" y="90" width="760" height="36" fill="#161b22" stroke="#3fb950"/>
+          <text x="400" y="112" text-anchor="middle" fill="#e6edf3">payload[pay_len] — CRC32 stored in pay_crc (IEEE poly, same as Ethernet)</text>
+          <text x="400" y="128" text-anchor="middle" fill="#8b949e" font-size="9">hdr_crc = CRC32 over header bytes [0..24) excluding the hdr_crc field itself</text>
+          <text x="400" y="155" text-anchor="middle" fill="#8b949e" font-family="Segoe UI,sans-serif" font-size="11">type 1 = Data · type 2 = AckWatermark (payload usually empty; seq field holds W)</text>
+        </svg>
+        <p class="cap">Figure 3 — Offsets match <code>record.cpp</code> (<code>write_le_u32(h+0,…)</code> through <code>h+28</code>).</p>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/record.cpp</code> — building one record on disk</figcaption>
+        <pre class="code-src"><span class="ln">49–72</span><span class="c">// Simplified: full function concatenates header + payload</span>
+std::vector&lt;std::byte&gt; encode_record(RecordType type, std::uint64_t seq,
+                                     std::span&lt;const std::byte&gt; payload) {
+  const std::uint32_t payload_len = static_cast&lt;std::uint32_t&gt;(payload.size());
+  const std::uint32_t payload_crc = crc32_compute(payload);  <span class="c">// over raw job bytes</span>
+  <span class="c">// Header fields at fixed offsets:</span>
+  write_le_u32(h + 0, kWalMagic);
+  write_le_u16(h + 4, kWalVersion);
+  write_le_u16(h + 6, static_cast&lt;std::uint16_t&gt;(type));
+  write_le_u64(h + 8, seq);
+  write_le_u32(h + 16, payload_len);
+  write_le_u32(h + 20, payload_crc);
+  const std::uint32_t hdr_crc = crc32_compute({h, 24});  <span class="c">// first 24 bytes only</span>
+  write_le_u32(h + 24, hdr_crc);
+  write_le_u32(h + 28, 0);
+  <span class="c">// … append header vector + payload bytes into `out`</span>
+}</pre>
+      </figure>
+      <div class="explain-grid">
+        <div class="explain-row"><span class="tagline">payload_crc</span><span class="detail">Detects torn writes or bit rot in the variable-length body. If the file ends mid-payload, we never get a full record — recovery truncates instead of trusting partial data.</span></div>
+        <div class="explain-row"><span class="tagline">hdr_crc</span><span class="detail">Detects corruption in lengths/types — stops <code>payload_len</code> from being garbage that would make us read past the real file.</span></div>
+        <div class="explain-row"><span class="tagline">decode_record</span><span class="detail">Recomputes both CRCs. Any mismatch → return false → caller treats as corrupt record or incomplete buffer.</span></div>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/record.cpp</code> — <code>decode_record</code> validation order</figcaption>
+        <pre class="code-src"><span class="ln">93–118</span>if (data.size() &lt; kRecordHeaderSize) return false;
+<span class="c">// magic + version + type must match known values</span>
+const std::uint32_t header_crc_calc = crc32_compute({h, 24});
+if (header_crc_calc != header_crc_stored) return false;
+const std::size_t total = kRecordHeaderSize + payload_len;
+if (data.size() &lt; total) return false;  <span class="c">// need full payload in memory</span>
+if (payload_len &gt; 0 &amp;&amp; crc32_compute(pl) != payload_crc_stored) return false;</pre>
+      </figure>
+    </section>
+
+    <!-- ========== SECTION 5 ========== -->
+    <section class="doc-section" id="s6">
+      <div class="sec-head">
+        <span class="sec-num">5</span>
+        <div>
+          <h2>WalFile — why it exists</h2>
+          <p class="sec-lead"><code>DurableQueue</code> should not sprinkle <code>#ifdef _WIN32</code>. <code>WalFile</code> centralizes binary I/O: append at end, read at offset, sync, truncate for recovery rollback.</p>
+        </div>
+      </div>
+      <ul>
+        <li><strong>append:</strong> POSIX uses <code>O_APPEND</code> so concurrent writers would still append safely — here only one logical writer holds the queue mutex. Windows seeks to <code>FILE_END</code> before each write.</li>
+        <li><strong>read_at:</strong> Recovery scans from offset 0 upward; <code>pread</code> does not disturb the write offset on POSIX.</li>
+        <li><strong>truncate(new_size):</strong> After a failed <code>sync</code>, <code>append_record</code> truncates back to <code>tail_before</code> so the file does not contain a record the library considers “not committed.”</li>
+      </ul>
+    </section>
+
+    <!-- ========== SECTION 6 ========== -->
+    <section class="doc-section" id="s7">
+      <div class="sec-head">
+        <span class="sec-num">6</span>
+        <div>
+          <h2>Enqueue — line-by-line behavior</h2>
+          <p class="sec-lead">Order matters: we only bump <code>next_seq_</code> after we know we will persist, but the code assigns seq first then rolls back on failure — see <code>--next_seq_</code> after failed <code>append_record</code>.</p>
+        </div>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/durable_queue.cpp</code> — <code>DurableQueue::enqueue</code></figcaption>
+        <pre class="code-src"><span class="ln">182–218</span>bool DurableQueue::enqueue(std::span&lt;const std::byte&gt; payload, std::uint64_t&amp; out_seq,
+                           std::string&amp; err) {
+  <span class="c">// 1) Payload bounds before locking (cheap check)</span>
+  if (payload.size() &gt; options_.max_payload_bytes) { err = "payload too large"; return false; }
+
+  std::unique_lock&lt;std::mutex&gt; lock(mtx_);
+  if (!open_ || stopped_) { err = "queue not open"; return false; }
+
+  <span class="c">// 2) Optional backpressure: block until pending shrinks</span>
+  if (options_.max_pending_messages &gt; 0) {
+    cv_space_.wait(lock, [this] { return stopped_ || !open_ ||
+           pending_.size() &lt; options_.max_pending_messages; });
+    ...
+  }
+
+  const std::uint64_t seq = next_seq_++;   <span class="c">// 3) Reserve monotonic id</span>
+  out_seq = seq;
+
+  auto bytes = encode_record(RecordType::Data, seq, payload);
+  if (!append_record(bytes, err)) {
+    --next_seq_;   <span class="c">// 4) WAL failed → undo seq reservation</span>
+    return false;
+  }
+
+  pending_.push_back(QueueMessage{seq, std::vector&lt;std::byte&gt;(payload.begin(), payload.end())});
+  ++stats_.enqueue_ok;
+  cv_work_.notify_one();   <span class="c">// 5) Wake one waiter in dequeue_wait</span>
+  return true;
+}</pre>
+      </figure>
+      <div class="explain-grid">
+        <div class="explain-row"><span class="tagline">Why copy payload?</span><span class="detail">Caller's buffer may be stack memory freed after <code>enqueue</code> returns. <code>pending_</code> owns <code>std::vector&lt;std::byte&gt;</code> so dequeue always reads valid storage.</span></div>
+        <div class="explain-row"><span class="tagline">WAL before deque?</span><span class="detail">Bytes hit disk (and sync if configured) before the message is visible in <code>pending_</code> for another thread — actually same critical section: append completes, then push_back. No other thread can dequeue until unlock, so order is consistent.</span></div>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/durable_queue.cpp</code> — <code>append_record</code> rollback</figcaption>
+        <pre class="code-src"><span class="ln">163–179</span>const std::uint64_t tail_before = wal_-&gt;file_size();
+if (!wal_-&gt;append(bytes)) {
+  err = "WAL append failed";
+  static_cast&lt;void&gt;(wal_-&gt;truncate(tail_before));
+  return false;
+}
+if (options_.fsync_each_record) {
+  if (!wal_-&gt;sync()) {
+    err = "WAL sync failed";
+    static_cast&lt;void&gt;(wal_-&gt;truncate(tail_before));  <span class="c">// remove partial append</span>
+    return false;
+  }
+  ++stats_.wal_sync_count;
+}
+stats_.wal_bytes_appended += static_cast&lt;std::uint64_t&gt;(bytes.size());</pre>
+      </figure>
+    </section>
+
+    <!-- ========== SECTION 7 ========== -->
+    <section class="doc-section" id="s8">
+      <div class="sec-head">
+        <span class="sec-num">7</span>
+        <div>
+          <h2>Dequeue &amp; ack</h2>
+          <p class="sec-lead"><code>try_dequeue</code> only touches RAM. Durability of “I finished work” is entirely <code>ack</code>, which appends an <code>AckWatermark</code> record.</p>
+        </div>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/durable_queue.cpp</code> — dequeue &amp; ack core</figcaption>
+        <pre class="code-src"><span class="ln">221–232</span>bool DurableQueue::try_dequeue(QueueMessage&amp; out) {
+  std::scoped_lock lock(mtx_);
+  if (pending_.empty()) return false;
+  out = std::move(pending_.front());
+  pending_.pop_front();
+  ++stats_.dequeue_ok;
+  ...
+}
+
+<span class="ln">252–283</span>bool DurableQueue::ack(std::uint64_t watermark, std::string&amp; err) {
+  ...
+  const std::uint64_t high = next_seq_ - 1;   <span class="c">// last assigned seq</span>
+  if (watermark &gt; high) { err = "watermark beyond last enqueued seq"; return false; }
+  if (watermark &lt;= acked_seq_) { ++stats_.ack_noop; return true; }
+
+  auto bytes = encode_record(RecordType::AckWatermark, watermark, {});
+  if (!append_record(bytes, err)) return false;
+
+  acked_seq_ = watermark;
+  ++stats_.ack_ok;
+  while (!pending_.empty() &amp;&amp; pending_.front().seq &lt;= watermark)
+    pending_.pop_front();
+  ...
+}</pre>
+      </figure>
+
+      <div class="callout">
+        <strong>Watermark meaning.</strong> <code>ack(5)</code> means “every message with sequence 1,2,3,4,5 is fully processed.” It does <em>not</em> mean “only message 5” — it commits a <strong>prefix</strong> of the sequence space. Your consumer should call <code>ack</code> with the highest contiguous completed seq (typical for FIFO workers).
+      </div>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,sans-serif" font-size="11">
+          <text x="350" y="22" text-anchor="middle" fill="#58a6ff" font-weight="700" font-size="13">Timeline: one message, two crash points</text>
+          <line x1="40" y1="120" x2="660" y2="120" stroke="#30363d" stroke-width="2"/>
+          <polygon points="40,120 660,115 660,125" fill="#30363d"/>
+          <text x="350" y="145" text-anchor="middle" fill="#8b949e" font-size="10">time →</text>
+
+          <circle cx="120" cy="120" r="10" fill="#3fb950"/>
+          <text x="120" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">enqueue OK</text>
+          <text x="120" y="175" text-anchor="middle" fill="#8b949e" font-size="9">Data(N) on disk</text>
+
+          <circle cx="280" cy="120" r="10" fill="#d29922"/>
+          <text x="280" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">dequeue</text>
+          <text x="280" y="175" text-anchor="middle" fill="#f85149" font-size="9">Crash A here → WAL still has Data(N) → replay restores pending</text>
+
+          <circle cx="440" cy="120" r="10" fill="#a371f7"/>
+          <text x="440" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">ack(N)</text>
+          <text x="440" y="175" text-anchor="middle" fill="#8b949e" font-size="9">AckWatermark(N) on disk</text>
+
+          <circle cx="580" cy="120" r="10" fill="#8b949e"/>
+          <text x="580" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">Crash B after ack</text>
+          <text x="580" y="175" text-anchor="middle" fill="#3fb950" font-size="9">Replay applies Ack → message not in pending</text>
+        </svg>
+        <p class="cap">Figure 4 — Crash A = at-least-once redelivery; Crash B = durable completion.</p>
+      </div>
+    </section>
+
+    <!-- ========== SECTION 8 ========== -->
+    <section class="doc-section" id="s9">
+      <div class="sec-head">
+        <span class="sec-num">8</span>
+        <div>
+          <h2>Recovery — how <code>open()</code> rebuilds state</h2>
+          <p class="sec-lead">Function <code>recover_and_truncate_tail()</code> walks the file from byte 0. Variable <code>good_end</code> is the offset <em>after</em> the last fully validated record. Anything past a torn tail is discarded with <code>truncate(good_end)</code>.</p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 720 280" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,sans-serif" font-size="11">
+          <text x="360" y="22" text-anchor="middle" fill="#58a6ff" font-weight="700" font-size="13">Recovery scan: three outcomes at each offset</text>
+          <rect x="30" y="45" width="200" height="90" rx="8" fill="#21262d" stroke="#3fb950"/>
+          <text x="130" y="72" text-anchor="middle" fill="#3fb950" font-weight="600">A) Full valid record</text>
+          <text x="130" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">decode_record OK</text>
+          <text x="130" y="115" text-anchor="middle" fill="#8b949e" font-size="9">Apply to rebuilt / acked; advance off</text>
+
+          <rect x="260" y="45" width="200" height="90" rx="8" fill="#21262d" stroke="#d29922"/>
+          <text x="360" y="72" text-anchor="middle" fill="#d29922" font-weight="600">B) Torn tail</text>
+          <text x="360" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">EOF before full record</text>
+          <text x="360" y="115" text-anchor="middle" fill="#8b949e" font-size="9">truncate(good_end); stop scan</text>
+
+          <rect x="490" y="45" width="200" height="90" rx="8" fill="#21262d" stroke="#f85149"/>
+          <text x="590" y="72" text-anchor="middle" fill="#f85149" font-weight="600">C) Mid-file bad CRC</text>
+          <text x="590" y="95" text-anchor="middle" fill="#e6edf3" font-size="10">Full record bytes present</text>
+          <text x="590" y="115" text-anchor="middle" fill="#8b949e" font-size="9">Return error — do not truncate good prefix</text>
+
+          <rect x="80" y="165" width="560" height="100" rx="8" fill="#161b22" stroke="#30363d"/>
+          <text x="360" y="190" text-anchor="middle" fill="#f0f6fc" font-weight="600">After loop</text>
+          <text x="360" y="212" text-anchor="middle" fill="#e6edf3" font-size="11">pending_ ← rebuilt deque · acked_seq_ ← acked · next_seq_ ← max(max_data_seq+1, 1)</text>
+          <text x="360" y="235" text-anchor="middle" fill="#8b949e" font-size="10">Extra pop while front.seq ≤ acked_seq_ removes edge cases after interleaved replay</text>
+        </svg>
+        <p class="cap">Figure 5 — Decision tree the code implements in the <code>while (off &lt; sz)</code> loop.</p>
+      </div>
+
+      <figure class="code-fig">
+        <figcaption>Source: <code>src/durable_queue.cpp</code> — replay application of one record</figcaption>
+        <pre class="code-src"><span class="ln">106–118</span>if (dr.type == RecordType::Data) {
+  max_data_seq = std::max(max_data_seq, dr.seq);
+  if (dr.seq &gt; acked) {
+    rebuilt.push_back(QueueMessage{dr.seq, std::move(dr.payload)});
+  }
+} else if (dr.type == RecordType::AckWatermark) {
+  if (dr.seq &gt; acked) { acked = dr.seq; }
+  while (!rebuilt.empty() &amp;&amp; rebuilt.front().seq &lt;= acked)
+    rebuilt.pop_front();
+}</pre>
+      </figure>
+      <div class="explain-grid">
+        <div class="explain-row"><span class="tagline">Data + acked</span><span class="detail">If a Data record’s seq is already ≤ global <code>acked</code> (replay saw an earlier Ack), we skip pushing — that job was already completed durably.</span></div>
+        <div class="explain-row"><span class="tagline">Ack replay</span><span class="detail">Advances <code>acked</code> and pops from the <em>front</em> of <code>rebuilt</code> because FIFO implies completed messages are lowest seq first.</span></div>
+      </div>
+    </section>
+
+    <!-- ========== SECTION 9 ========== -->
+    <section class="doc-section" id="s10">
+      <div class="sec-head">
+        <span class="sec-num">9</span>
+        <div>
+          <h2>Failure &amp; edge-case matrix</h2>
+          <p class="sec-lead">Maps situations to the exact policy implemented in this repository.</p>
+        </div>
+      </div>
+      <table class="data">
+        <thead><tr><th>Situation</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td>Power loss after <code>enqueue</code> returned with <code>fsync_each_record</code></td><td>OS/disk permitting, Data record is present; after reboot, message is replayed.</td></tr>
+          <tr><td>Power loss with <code>fsync_each_record == false</code></td><td>Last buffered writes may never hit disk — documented trade-off for throughput.</td></tr>
+          <tr><td><code>append</code> succeeds, <code>sync</code> fails</td><td>WAL truncated to size before append; <code>enqueue</code> fails; <code>next_seq_</code> rolled back.</td></tr>
+          <tr><td>Crash leaves 10 garbage bytes at EOF</td><td>Scanner sees &lt;32 bytes remain or incomplete payload → <code>truncate(good_end)</code>.</td></tr>
+          <tr><td>Random corruption in middle of file</td><td>Full record present but CRC fail → <code>open</code> returns error string (no silent repair).</td></tr>
+          <tr><td>Invalid magic at file start</td><td><code>open</code> fails: “invalid WAL header”.</td></tr>
+          <tr><td>Duplicate <code>ack(3)</code></td><td>Second call increments <code>ack_noop</code>, no duplicate Ack record appended.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ========== SECTION 10 ========== -->
+    <section class="doc-section" id="s11">
+      <div class="sec-head">
+        <span class="sec-num">10</span>
+        <div>
+          <h2>Source file map</h2>
+          <p class="sec-lead">Where to read when you debug or extend.</p>
+        </div>
+      </div>
+      <table class="data">
+        <thead><tr><th>File</th><th>Responsibility</th></tr></thead>
+        <tbody>
+          <tr><td><code>include/drq/durable_queue.hpp</code></td><td>Public types: <code>QueueMessage</code>, <code>DurableQueueOptions</code>, <code>DurableQueue</code> API</td></tr>
+          <tr><td><code>src/durable_queue.cpp</code></td><td>All queue semantics: open, recover, enqueue, dequeue, ack, stats, close</td></tr>
+          <tr><td><code>include/drq/record.hpp</code> + <code>src/record.cpp</code></td><td>Serialization + CRC validation of one record</td></tr>
+          <tr><td><code>include/drq/crc32.hpp</code> + <code>src/crc32.cpp</code></td><td>Table-driven CRC-32</td></tr>
+          <tr><td><code>include/drq/wal_file.hpp</code> + <code>src/wal_file.cpp</code></td><td>OS-specific file handle</td></tr>
+          <tr><td><code>include/drq/stats.hpp</code></td><td>Counter struct</td></tr>
+          <tr><td><code>tests/test_durable_queue.cpp</code></td><td>Regression + multithread + torn tail</td></tr>
+          <tr><td><code>tools/dq_cli.cpp</code> / <code>dq_bench.cpp</code></td><td>Human demo + latency benchmark</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ========== SECTION 11 ========== -->
+    <section class="doc-section" id="s12">
+      <div class="sec-head">
+        <span class="sec-num">11</span>
+        <div>
+          <h2>Interview questions &amp; answers</h2>
+          <p class="sec-lead">Grouped by theme. Expand only the sections you are studying — keeps the page scannable.</p>
+        </div>
+      </div>
+
+      <details class="int-group" open>
+        <summary>Fundamentals &amp; semantics</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">What is the difference between the WAL and <code>pending_</code>?</div><div class="a">The WAL is on disk and survives crashes. <code>pending_</code> is an in-RAM FIFO of messages that still need delivery (seq &gt; durable ack watermark). On startup, <code>pending_</code> is thrown away and rebuilt purely by scanning the WAL.</div></div>
+          <div class="qa-block"><div class="q">Why at-least-once instead of exactly-once?</div><div class="a">The library does not control consumer side effects. If the consumer crashes after <code>try_dequeue</code> but before <code>ack</code> is persisted, the next run must be allowed to run the same job again. Exactly-once usually needs idempotent handlers or external transaction systems.</div></div>
+          <div class="qa-block"><div class="q">What does <code>ack(7)</code> commit?</div><div class="a">It durably records that messages with sequence numbers 1 through 7 (inclusive) are finished. It is not “only seq 7” unless earlier seq were never enqueued.</div></div>
+        </div>
+      </details>
+
+      <details class="int-group">
+        <summary>WAL, CRC, serialization</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">Why two CRCs (header and payload)?</div><div class="a">Header CRC protects fixed fields including <code>payload_len</code>. Payload CRC protects the variable body. Together they catch both “wrong length” corruption and “wrong bytes” corruption.</div></div>
+          <div class="qa-block"><div class="q">Why manual <code>write_le_u32</code> instead of <code>reinterpret_cast</code> a struct?</div><div class="a">C++ does not guarantee struct layout across compilers, alignment may insert padding, and casting file bytes to struct violates strict aliasing. Explicit serialization is portable.</div></div>
+          <div class="qa-block"><div class="q">Is CRC a security hash?</div><div class="a">No. An attacker could craft colliding records. CRC is for accidental corruption detection.</div></div>
+        </div>
+      </details>
+
+      <details class="int-group">
+        <summary>Recovery &amp; durability</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">Why truncate the tail on incomplete record?</div><div class="a">After a crash, the last write might be partial. Without truncation, the next append would start after garbage bytes and corrupt the log. Truncating to <code>good_end</code> leaves a clean append point.</div></div>
+          <div class="qa-block"><div class="q">Why fail open on mid-file CRC error?</div><div class="a">Truncating there would delete possibly valid later data. Safer to surface an error and let ops restore from backup or run a repair tool.</div></div>
+          <div class="qa-block"><div class="q">Why truncate after failed <code>sync</code>?</div><div class="a">Append may have written some bytes the implementation does not consider durable. Truncating restores alignment between <code>next_seq_</code> and bytes on disk.</div></div>
+        </div>
+      </details>
+
+      <details class="int-group">
+        <summary>Concurrency &amp; C++</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">Why one mutex for everything?</div><div class="a">Correctness and teachability: WAL offset, seq counters, and <code>pending_</code> stay in lockstep. Contention is acceptable when fsync dominates.</div></div>
+          <div class="qa-block"><div class="q">Why <code>std::deque</code> for <code>pending_</code>?</div><div class="a">O(1) push back and pop front for FIFO; iterators to middle are not needed here.</div></div>
+          <div class="qa-block"><div class="q">Why is <code>DurableQueue</code> non-movable?</div><div class="a">It contains <code>std::mutex</code> and <code>std::condition_variable</code>, which are not movable in the standard library. Deleting move avoids ill-formed special members.</div></div>
+          <div class="qa-block"><div class="q">What is spurious wakeup?</div><div class="a">A thread may wake from <code>condition_variable::wait</code> without a matching notify. Always recheck the predicate (the code uses the two-argument <code>wait</code> with a lambda).</div></div>
+        </div>
+      </details>
+
+      <details class="int-group">
+        <summary>Production extensions</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">How would you add compaction?</div><div class="a">Copy live records after the highest durable ack into a new file, fsync, atomic rename — or rotate segments. Must never drop unacked data.</div></div>
+          <div class="qa-block"><div class="q">How would you hide fsync latency?</div><div class="a">Batch multiple records then one fsync, or a dedicated writer thread with an in-memory queue — document the new durability window.</div></div>
+          <div class="qa-block"><div class="q">Can two processes share one WAL?</div><div class="a">Not with this design — no file locking or shared-memory protocol. One owner process per file.</div></div>
+        </div>
+      </details>
+
+      <details class="int-group">
+        <summary>More rapid-fire Q&amp;A</summary>
+        <div class="inner">
+          <div class="qa-block"><div class="q">Relate to Kafka offsets.</div><div class="a">Watermark ack is like committing consumer offset N: the broker (here, the WAL) will not redeliver messages ≤ N after recovery.</div></div>
+          <div class="qa-block"><div class="q">What is recovery time complexity?</div><div class="a">O(file size) single pass. Checkpoints would reduce work.</div></div>
+          <div class="qa-block"><div class="q">Why <code>std::byte</code> in the API?</div><div class="a">Signals opaque binary data; avoids char sign ambiguity.</div></div>
+          <div class="qa-block"><div class="q">What if disk is full?</div><div class="a"><code>append</code>/<code>sync</code> fail; operation returns false; app should handle errors and alert.</div></div>
+          <div class="qa-block"><div class="q">Difference between <code>fflush</code> and <code>fsync</code>?</div><div class="a"><code>fflush</code> moves data to OS buffers; <code>fsync</code> pushes toward non-volatile storage. This code uses low-level sync, not stdio.</div></div>
+          <div class="qa-block"><div class="q">What is a write-ahead log?</div><div class="a">Append-only sequence of durable records applied in order on recovery. Same family as DB journals.</div></div>
+          <div class="qa-block"><div class="q">Why append-only?</div><div class="a">Avoids in-place torn writes in historical data; new state only at tail.</div></div>
+          <div class="qa-block"><div class="q">Per-message ack vs watermark?</div><div class="a">Per-message: flexible order, more WAL writes. Watermark: fewer records, needs FIFO-ish completion.</div></div>
+          <div class="qa-block"><div class="q">What is RAII here?</div><div class="a"><code>WalFile</code> closes OS handles in destructor; <code>DurableQueue</code> destructor calls <code>close()</code>.</div></div>
+          <div class="qa-block"><div class="q">What is pimpl?</div><div class="a"><code>WalFile::Impl</code> hides Windows vs POSIX in .cpp so headers stay small.</div></div>
+          <div class="qa-block"><div class="q">Could you use <code>mmap</code>?</div><div class="a">Yes for reads/writes with <code>msync</code>; good extension; current code uses explicit read/write for clarity.</div></div>
+          <div class="qa-block"><div class="q">CAP for this node?</div><div class="a">Single machine: consistency preferred; on disk full returns errors instead of silent data loss.</div></div>
+          <div class="qa-block"><div class="q">Why <code>notify_one</code> on enqueue?</div><div class="a">One waiting consumer usually needs one message; reduces thundering herd vs <code>notify_all</code>.</div></div>
+          <div class="qa-block"><div class="q">Is the mutex recursive?</div><div class="a">No — <code>std::mutex</code>; double-lock deadlocks; design avoids nested queue locks.</div></div>
+          <div class="qa-block"><div class="q">Why self-contained tests vs GTest?</div><div class="a">Zero dependency; still runs in CI; GTest is an easy upgrade later.</div></div>
+        </div>
+      </details>
+
+      <p class="muted" style="margin-top:1.5rem;">Document: <code>docs/project_deep_dive_and_interviews.html</code> — sticky sidebar + section cards; expand interview groups as needed.</p>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>
